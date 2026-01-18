@@ -5,6 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
+import Practice from "./pages/Practice";
 import LearningMode from "./pages/LearningMode";
 
 function Router() {
@@ -12,6 +13,7 @@ function Router() {
   return (
     <Switch>
       <Route path={"/"} component={Home} />
+      <Route path={"/practice"} component={Practice} />
       <Route path={"/learning"} component={LearningMode} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

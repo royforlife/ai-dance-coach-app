@@ -159,9 +159,8 @@ export default function Home() {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <YouTubeInput 
               onUrlSubmit={(embedUrl, videoId) => {
-                setVideoUrl(embedUrl);
-                setVideoType("youtube");
-                setShowYouTubeInput(false);
+                // Navigate to practice page with video info
+                setLocation(`/practice?videoUrl=${encodeURIComponent(embedUrl)}&videoType=youtube`);
               }}
               onCancel={() => setShowYouTubeInput(false)}
             />
@@ -173,9 +172,8 @@ export default function Home() {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <VideoUpload 
               onSuccess={(url) => {
-                setVideoUrl(url);
-                setVideoType("upload");
-                setShowVideoUpload(false);
+                // Navigate to practice page with video info
+                setLocation(`/practice?videoUrl=${encodeURIComponent(url)}&videoType=upload`);
               }}
               onCancel={() => setShowVideoUpload(false)}
             />

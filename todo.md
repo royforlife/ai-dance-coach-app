@@ -17,3 +17,7 @@
 - [x] 实现视频上传功能
 - [x] 实现 YouTube URL 解析
 - [x] 集成 NVIDIA API 进行视频理解
+- [x] 连接视频上传/YouTube 与 Learning Mode
+- [x] 实现视频加载后的练习界面
+- [x] 集成 MediaPipe 实时姿态检测 (Hook 已创建，待测试启用)
+- [ ] 添加参考视频和用户视频对比功能 (可选)
