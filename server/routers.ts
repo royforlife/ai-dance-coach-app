@@ -79,6 +79,110 @@ export const appRouter = router({
       }),
   }),
 
+  // AI video analysis
+  analysis: router({
+    analyzeVideo: protectedProcedure
+      .input(
+        z.object({
+          videoPath: z.string().optional(),
+          videoUrl: z.string().optional(),
+          query: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { analyzeDanceVideo } = await import("./_core/nvidiaVision");
+        
+        const defaultQuery = "Analyze this dance video. Describe the movements, technique, rhythm, and body positioning. Provide constructive feedback on form, execution, and areas for improvement. Rate the overall performance.";
+        const query = input.query || defaultQuery;
+        
+        if (!input.videoPath && !input.videoUrl) {
+          throw new Error("Either videoPath or videoUrl must be provided");
+        }
+        
+        // TODO: Download video from URL if provided
+        const videoSource = input.videoPath || input.videoUrl!;
+        
+        const analysis = await analyzeDanceVideo(videoSource, query);
+        return { analysis };
+      }),
+  }),
+
+  // YouTube integration
+  youtube: router({
+    parseUrl: publicProcedure
+      .input(z.object({ url: z.string() }))
+      .mutation(async ({ input }) => {
+        // Extract video ID from YouTube URL
+        const regExp = /^(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
+        const match = input.url.match(regExp);
+        
+        if (!match || !match[1]) {
+          throw new Error("Invalid YouTube URL");
+        }
+        
+        const videoId = match[1];
+        const embedUrl = `https://www.youtube.com/embed/${videoId}`;
+        const thumbnailUrl = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+        
+        return {
+          videoId,
+          embedUrl,
+          thumbnailUrl,
+          originalUrl: input.url,
+        };
+      }),
+  }),
+
+  // Video upload
+  video: router({
+    upload: protectedProcedure
+      .input(
+        z.object({
+          fileName: z.string(),
+          fileType: z.string(),
+          fileSize: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { storagePut } = await import("./storage");
+        const { nanoid } = await import("nanoid");
+        
+        // Generate unique file key
+        const fileKey = `dances/${ctx.user.id}/${nanoid()}-${input.fileName}`;
+        
+        // Return presigned URL for upload
+        return {
+          fileKey,
+          uploadUrl: `/api/video/upload-presigned?key=${encodeURIComponent(fileKey)}&type=${encodeURIComponent(input.fileType)}`,
+        };
+      }),
+    confirmUpload: protectedProcedure
+      .input(
+        z.object({
+          fileKey: z.string(),
+          title: z.string(),
+          description: z.string().optional(),
+          duration: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { createDance } = await import("./danceDb");
+        
+        // Save to database
+        const videoUrl = `https://storage.example.com/${input.fileKey}`; // TODO: Get actual S3 URL
+        const result = await createDance({
+          title: input.title,
+          description: input.description,
+          videoUrl,
+          duration: input.duration,
+          difficulty: "medium",
+          createdBy: ctx.user.id,
+        });
+        
+        return result;
+      }),
+  }),
+
   // Practice attempts
   practice: router({
     getHistory: protectedProcedure.query(async ({ ctx }) => {

@@ -13,3 +13,7 @@
 - [x] 更新前端 Learning Mode 以使用真实数据
 - [ ] 更新前端 Home 页面以保存历史记录 (optional)
 - [x] 测试数据库连接和 CRUD 操作
+- [x] 修复用户登录后的信息显示
+- [x] 实现视频上传功能
+- [x] 实现 YouTube URL 解析
+- [x] 集成 NVIDIA API 进行视频理解

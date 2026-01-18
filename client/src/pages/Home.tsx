@@ -2,6 +2,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { ModelSelector, type PoseModel } from "@/components/ModelSelector";
 import { YouTubeInput } from "@/components/YouTubeInput";
+import { VideoUpload } from "@/components/VideoUpload";
+import { VideoAnalysis } from "@/components/VideoAnalysis";
 import { CodeViewer } from "@/components/CodeViewer";
 import { useLocation } from "wouter";
 import { useState } from "react";
@@ -18,7 +20,9 @@ export default function Home() {
   const [location, setLocation] = useLocation();
   const [selectedModel, setSelectedModel] = useState<PoseModel>("full_body");
   const [showYouTubeInput, setShowYouTubeInput] = useState(false);
+  const [showVideoUpload, setShowVideoUpload] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoType, setVideoType] = useState<"youtube" | "upload" | null>(null);
   // If theme is switchable in App.tsx, we can implement theme toggling like this:
   // const { theme, toggleTheme } = useTheme();
 
@@ -49,9 +53,25 @@ export default function Home() {
             <button className="text-white hover:text-cyan-400 transition-colors">Practice</button>
             <button onClick={() => setLocation("/learning")} className="hover:text-cyan-400 transition-colors">Learning Mode</button>
             <button className="hover:text-cyan-400 transition-colors">Community</button>
-            <Button variant="outline" className="border-cyan-500/50 text-cyan-400 hover:bg-cyan-950">
-              Sign In
-            </Button>
+            {isAuthenticated && user ? (
+              <div className="flex items-center space-x-3">
+                <div className="text-right">
+                  <div className="text-sm font-medium text-white">{user.name || user.email}</div>
+                  <div className="text-xs text-slate-500">{user.role}</div>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-purple-500 flex items-center justify-center text-white font-bold">
+                  {(user.name || user.email || "U").charAt(0).toUpperCase()}
+                </div>
+              </div>
+            ) : (
+              <Button 
+                variant="outline" 
+                className="border-cyan-500/50 text-cyan-400 hover:bg-cyan-950"
+                onClick={() => window.location.href = getLoginUrl()}
+              >
+                Sign In
+              </Button>
+            )}
           </nav>
         </header>
 
@@ -74,6 +94,7 @@ export default function Home() {
                 <Button 
                   size="lg" 
                   className="w-full sm:w-auto h-14 px-8 text-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow-[0_0_20px_rgba(8,145,178,0.4)] transition-all hover:scale-105"
+                  onClick={() => setShowVideoUpload(true)}
                 >
                   Upload Video
                 </Button>
@@ -98,11 +119,37 @@ export default function Home() {
               </div>
             </div>
           ) : (
-            <div className="w-full aspect-video bg-black rounded-2xl border border-slate-800 relative overflow-hidden shadow-2xl">
-              {/* Video Player Placeholder */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <p className="text-slate-500">Video Player Loaded: {videoUrl}</p>
+            <div className="w-full space-y-6">
+              <div className="w-full aspect-video bg-black rounded-2xl border border-slate-800 relative overflow-hidden shadow-2xl">
+                {videoType === "youtube" && videoUrl ? (
+                  <iframe
+                    src={videoUrl}
+                    className="w-full h-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <p className="text-slate-500">Video Player: {videoUrl}</p>
+                  </div>
+                )}
               </div>
+
+              {/* AI Analysis Section */}
+              {isAuthenticated && videoUrl && videoType && (
+                <VideoAnalysis videoUrl={videoUrl} videoType={videoType} />
+              )}
+
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setVideoUrl(null);
+                  setVideoType(null);
+                }}
+                className="border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                Load Another Video
+              </Button>
             </div>
           )}
         </div>
@@ -111,11 +158,26 @@ export default function Home() {
         {showYouTubeInput && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <YouTubeInput 
-              onUrlSubmit={(url) => {
-                setVideoUrl(url);
+              onUrlSubmit={(embedUrl, videoId) => {
+                setVideoUrl(embedUrl);
+                setVideoType("youtube");
                 setShowYouTubeInput(false);
               }}
               onCancel={() => setShowYouTubeInput(false)}
+            />
+          </div>
+        )}
+
+        {/* Video Upload Modal Overlay */}
+        {showVideoUpload && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <VideoUpload 
+              onSuccess={(url) => {
+                setVideoUrl(url);
+                setVideoType("upload");
+                setShowVideoUpload(false);
+              }}
+              onCancel={() => setShowVideoUpload(false)}
             />
           </div>
         )}

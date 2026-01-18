@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -6,7 +8,7 @@ import { Youtube, Link as LinkIcon, AlertCircle, CheckCircle2 } from "lucide-rea
 import { cn } from "@/lib/utils";
 
 interface YouTubeInputProps {
-  onUrlSubmit: (url: string) => void;
+  onUrlSubmit: (embedUrl: string, videoId: string) => void;
   onCancel: () => void;
 }
 
@@ -14,6 +16,9 @@ export function YouTubeInput({ onUrlSubmit, onCancel }: YouTubeInputProps) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [isValid, setIsValid] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const parseUrlMutation = trpc.youtube.parseUrl.useMutation();
 
   const validateUrl = (input: string) => {
     setUrl(input);
@@ -35,10 +40,22 @@ export function YouTubeInput({ onUrlSubmit, onCancel }: YouTubeInputProps) {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isValid) {
-      onUrlSubmit(url);
+    if (!isValid) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await parseUrlMutation.mutateAsync({ url });
+      toast.success("YouTube video loaded!");
+      onUrlSubmit(result.embedUrl, result.videoId);
+    } catch (err: any) {
+      setError(err.message || "Failed to load YouTube video");
+      toast.error("Failed to load video");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -90,15 +107,15 @@ export function YouTubeInput({ onUrlSubmit, onCancel }: YouTubeInputProps) {
           </Button>
           <Button
             type="submit"
-            disabled={!isValid}
+            disabled={!isValid || loading}
             className={cn(
               "flex-1 transition-all",
-              isValid
+              isValid && !loading
                 ? "bg-red-600 hover:bg-red-700 text-white shadow-[0_0_15px_rgba(220,38,38,0.4)]"
                 : "bg-slate-800 text-slate-500 cursor-not-allowed"
             )}
           >
-            Load Video
+            {loading ? "Loading..." : "Load Video"}
           </Button>
         </div>
       </form>
