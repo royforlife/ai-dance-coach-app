@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { getLoginUrl } from "@/const";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -15,51 +18,64 @@ interface DanceSegment {
 }
 
 export default function LearningMode() {
-  const [segments, setSegments] = useState<DanceSegment[]>([
-    {
-      id: "1",
-      title: "Intro: Basic Steps",
-      duration: "0:15",
-      difficulty: "Easy",
-      status: "completed",
-      score: 92,
-    },
-    {
-      id: "2",
-      title: "Verse 1: Hand Movements",
-      duration: "0:30",
-      difficulty: "Medium",
-      status: "unlocked",
-      score: 0,
-    },
-    {
-      id: "3",
-      title: "Chorus: Full Body Flow",
-      duration: "0:45",
-      difficulty: "Hard",
-      status: "locked",
-    },
-    {
-      id: "4",
-      title: "Bridge: Footwork Focus",
-      duration: "0:20",
-      difficulty: "Medium",
-      status: "locked",
-    },
-    {
-      id: "5",
-      title: "Outro: Final Pose",
-      duration: "0:10",
-      difficulty: "Easy",
-      status: "locked",
-    },
-  ]);
-
+  const { user, isAuthenticated } = useAuth();
   const [activeSegment, setActiveSegment] = useState<string | null>(null);
+  const [danceId] = useState(1); // Default dance for demo
 
-  const totalProgress = Math.round(
-    (segments.filter((s) => s.status === "completed").length / segments.length) * 100
+  // Fetch dance segments
+  const { data: segments = [], isLoading: segmentsLoading } = trpc.dance.getSegments.useQuery(
+    { danceId },
+    { enabled: true }
   );
+
+  // Fetch user's learning session
+  const { data: session } = trpc.progress.getSessionByDance.useQuery(
+    { danceId },
+    { enabled: isAuthenticated }
+  );
+
+  // Parse completed segments
+  const completedSegmentIds = session?.completedSegments
+    ? JSON.parse(session.completedSegments)
+    : [];
+
+  // Map segments to UI format
+  const uiSegments: DanceSegment[] = segments.map((seg, index) => {
+    const isCompleted = completedSegmentIds.includes(seg.id);
+    const isUnlocked = index === 0 || completedSegmentIds.includes(segments[index - 1]?.id);
+    
+    return {
+      id: seg.id.toString(),
+      title: seg.title,
+      duration: `${Math.floor((seg.endTime - seg.startTime) / 60)}:${String((seg.endTime - seg.startTime) % 60).padStart(2, '0')}`,
+      difficulty: seg.difficulty.charAt(0).toUpperCase() + seg.difficulty.slice(1) as "Easy" | "Medium" | "Hard",
+      status: isCompleted ? "completed" : isUnlocked ? "unlocked" : "locked",
+      score: isCompleted ? 85 : 0, // TODO: Get actual score from attempts
+    };
+  });
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-black text-white flex items-center justify-center">
+        <div className="text-center">
+          <h2 className="text-2xl font-bold mb-4">Please sign in to access Learning Mode</h2>
+          <Button onClick={() => window.location.href = getLoginUrl()}>Sign In</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (segmentsLoading) {
+    return (
+      <div className="min-h-screen bg-black text-white flex items-center justify-center">
+        <div className="text-slate-400">Loading...</div>
+      </div>
+    );
+  }
+
+  const totalProgress = uiSegments.length > 0
+    ? Math.round((uiSegments.filter((s) => s.status === "completed").length / uiSegments.length) * 100)
+    : 0;
 
   return (
     <div className="min-h-screen bg-black text-white p-6 relative overflow-hidden">
@@ -89,7 +105,7 @@ export default function LearningMode() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Column: Segment List */}
           <div className="lg:col-span-2 space-y-4">
-            {segments.map((segment, index) => (
+            {uiSegments.map((segment, index) => (
               <Card
                 key={segment.id}
                 className={cn(

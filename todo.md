@@ -1,0 +1,15 @@
+- [x] 升级项目到 web-db-user 模板
+- [x] 定义数据库 Schema (schema.ts)
+  - [x] Users 表
+  - [x] Dances 表
+  - [x] Dance Segments 表
+  - [x] Learning Sessions 表
+  - [x] Practice Attempts 表
+  - [x] User Dance History 表
+- [x] 创建后端路由
+  - [x] dance router (list, getById, getSegments)
+  - [x] progress router (sessions, create, update)
+  - [x] practice router (history, recordAttempt, getDanceHistory)
+- [x] 更新前端 Learning Mode 以使用真实数据
+- [ ] 更新前端 Home 页面以保存历史记录 (optional)
+- [x] 测试数据库连接和 CRUD 操作

@@ -1,3 +1,4 @@
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { ModelSelector, type PoseModel } from "@/components/ModelSelector";
 import { YouTubeInput } from "@/components/YouTubeInput";
@@ -5,13 +6,15 @@ import { CodeViewer } from "@/components/CodeViewer";
 import { useLocation } from "wouter";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { getLoginUrl } from "@/const";
 import { Streamdown } from 'streamdown';
 
 /**
  * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Best Practices, Design Guide and Common Pitfalls
+ * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
  */
 export default function Home() {
+  const { user, loading, isAuthenticated } = useAuth();
   const [location, setLocation] = useLocation();
   const [selectedModel, setSelectedModel] = useState<PoseModel>("full_body");
   const [showYouTubeInput, setShowYouTubeInput] = useState(false);
