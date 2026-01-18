@@ -58,10 +58,20 @@ export default function Practice() {
         pose.onResults((results: any) => {
           if (!mounted) return;
           
+          console.log("Pose results received:", {
+            hasLandmarks: !!results.poseLandmarks,
+            landmarkCount: results.poseLandmarks?.length || 0
+          });
+          
           const canvas = canvasRef.current;
           const ctx = canvas?.getContext("2d");
           
-          if (canvas && ctx && results.image) {
+          if (!canvas || !ctx) {
+            console.warn("Canvas or context not available");
+            return;
+          }
+          
+          if (results.image) {
             canvas.width = results.image.width;
             canvas.height = results.image.height;
             
@@ -69,14 +79,18 @@ export default function Practice() {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             
             // Draw pose landmarks
-            if (results.poseLandmarks) {
+            if (results.poseLandmarks && results.poseLandmarks.length > 0) {
+              console.log("Drawing pose landmarks...");
               drawPoseLandmarks(ctx, results.poseLandmarks, canvas.width, canvas.height);
+            } else {
+              console.warn("No pose landmarks detected");
             }
           }
         });
         
         setPoseDetector(pose);
         setIsLoadingPose(false);
+        console.log("MediaPipe Pose initialized successfully");
       } catch (err) {
         console.error("Failed to initialize pose detection:", err);
         setIsLoadingPose(false);
@@ -162,21 +176,41 @@ export default function Practice() {
       if (userVideoRef.current) {
         userVideoRef.current.srcObject = stream;
         await userVideoRef.current.play();
+        
+        // Wait for video to be ready
+        await new Promise(resolve => setTimeout(resolve, 500));
       }
       
       setIsPracticing(true);
       setIsDetecting(true);
       
+      console.log("Pose detector ready:", !!poseDetector);
+      console.log("User video ready:", !!userVideoRef.current);
+      
       // Start pose detection loop
       if (poseDetector && userVideoRef.current) {
+        console.log("Starting pose detection loop...");
+        
         const detectPose = async () => {
-          if (!isPracticing || !userVideoRef.current || !poseDetector) return;
+          const video = userVideoRef.current;
+          if (!video || !poseDetector) {
+            console.warn("Detection stopped: missing video or detector");
+            return;
+          }
           
-          await poseDetector.send({ image: userVideoRef.current });
+          try {
+            await poseDetector.send({ image: video });
+          } catch (err) {
+            console.error("Pose detection error:", err);
+          }
+          
+          // Continue loop
           animationFrameRef.current = requestAnimationFrame(detectPose);
         };
         
         detectPose();
+      } else {
+        console.error("Cannot start detection - poseDetector or video not ready");
       }
       
       toast.success("Practice started! Follow the reference video.");
@@ -329,8 +363,12 @@ export default function Practice() {
                   />
                   <canvas
                     ref={canvasRef}
-                    className="absolute inset-0 w-full h-full object-cover"
-                    style={{ transform: "scaleX(-1)" }}
+                    className="absolute inset-0 w-full h-full"
+                    style={{ 
+                      transform: "scaleX(-1)",
+                      zIndex: 10,
+                      pointerEvents: "none"
+                    }}
                   />
                 </div>
                 {!isPracticing && (
