@@ -30,27 +30,36 @@ export default function Practice() {
   const animationFrameRef = React.useRef<number | undefined>(undefined);
   const { user, isAuthenticated } = useAuth();
   
-  // Initialize MediaPipe Pose
+   // Initialize MediaPipe Pose
   useEffect(() => {
     let mounted = true;
     
-    async function initPose() {
+    const initializePose = async () => {
       try {
         setIsLoadingPose(true);
-        const { Pose } = await import("@mediapipe/pose");
         
-        if (!mounted) return;
+        // Check if Pose is available from CDN
+        if (typeof (window as any).Pose === 'undefined') {
+          console.error('MediaPipe Pose not loaded from CDN');
+          toast.error('Pose detection library failed to load');
+          setIsLoadingPose(false);
+          return;
+        }
         
+        const Pose = (window as any).Pose;
         const pose = new Pose({
           locateFile: (file: string) => {
             return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
           },
         });
         
+        console.log('Initializing MediaPipe Pose with model:', selectedModel);
+        
         pose.setOptions({
           modelComplexity: selectedModel === "leg_focus" ? 2 : selectedModel === "full_body" ? 1 : 0,
           smoothLandmarks: true,
           enableSegmentation: false,
+          smoothSegmentation: false,
           minDetectionConfidence: 0.5,
           minTrackingConfidence: 0.5,
         });
@@ -71,9 +80,14 @@ export default function Practice() {
             return;
           }
           
-          if (results.image) {
-            canvas.width = results.image.width;
-            canvas.height = results.image.height;
+          if (results.image && userVideoRef.current) {
+            // Match canvas size to video element size
+            const video = userVideoRef.current;
+            if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              console.log('Canvas resized to:', canvas.width, 'x', canvas.height);
+            }
             
             // Clear canvas
             ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -97,7 +111,7 @@ export default function Practice() {
       }
     }
     
-    initPose();
+    initializePose();
     
     return () => {
       mounted = false;
