@@ -22,37 +22,186 @@ export default function Practice() {
   const [isPracticing, setIsPracticing] = useState(false);
   const [score, setScore] = useState<number | null>(null);
   const [showAnalysis, setShowAnalysis] = useState(false);
-  // Use pose detection hook
-  // const { videoRef, canvasRef, isLoading: poseLoading, error: poseError, isDetecting: poseActive, startDetection, stopDetection } = usePoseDetection({
-  //   model: selectedModel,
-  //   onPoseDetected: (landmarks) => {
-  //     console.log("Pose detected:", landmarks);
-  //   },
-  // });
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [poseDetector, setPoseDetector] = useState<any>(null);
+  const [isLoadingPose, setIsLoadingPose] = useState(false);
+  const userVideoRef = React.useRef<HTMLVideoElement>(null);
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const animationFrameRef = React.useRef<number | undefined>(undefined);
   const { user, isAuthenticated } = useAuth();
+  
+  // Initialize MediaPipe Pose
+  useEffect(() => {
+    let mounted = true;
+    
+    async function initPose() {
+      try {
+        setIsLoadingPose(true);
+        const { Pose } = await import("@mediapipe/pose");
+        
+        if (!mounted) return;
+        
+        const pose = new Pose({
+          locateFile: (file: string) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
+          },
+        });
+        
+        pose.setOptions({
+          modelComplexity: selectedModel === "leg_focus" ? 2 : selectedModel === "full_body" ? 1 : 0,
+          smoothLandmarks: true,
+          enableSegmentation: false,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+        
+        pose.onResults((results: any) => {
+          if (!mounted) return;
+          
+          const canvas = canvasRef.current;
+          const ctx = canvas?.getContext("2d");
+          
+          if (canvas && ctx && results.image) {
+            canvas.width = results.image.width;
+            canvas.height = results.image.height;
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw pose landmarks
+            if (results.poseLandmarks) {
+              drawPoseLandmarks(ctx, results.poseLandmarks, canvas.width, canvas.height);
+            }
+          }
+        });
+        
+        setPoseDetector(pose);
+        setIsLoadingPose(false);
+      } catch (err) {
+        console.error("Failed to initialize pose detection:", err);
+        setIsLoadingPose(false);
+      }
+    }
+    
+    initPose();
+    
+    return () => {
+      mounted = false;
+    };
+  }, [selectedModel]);
+  
+  // Helper function to draw pose landmarks
+  const drawPoseLandmarks = (ctx: CanvasRenderingContext2D, landmarks: any[], width: number, height: number) => {
+    // Define connections based on model type
+    const connections = [
+      [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], // Arms
+      [11, 23], [12, 24], [23, 24], // Torso
+      [23, 25], [25, 27], [27, 29], [29, 31], // Left leg
+      [24, 26], [26, 28], [28, 30], [30, 32], // Right leg
+    ];
+    
+    // Draw connections
+    ctx.strokeStyle = "#00FFFF";
+    ctx.lineWidth = 3;
+    ctx.shadowColor = "#00FFFF";
+    ctx.shadowBlur = 10;
+    
+    connections.forEach(([start, end]) => {
+      const startPoint = landmarks[start];
+      const endPoint = landmarks[end];
+      
+      if (startPoint && endPoint && startPoint.visibility > 0.5 && endPoint.visibility > 0.5) {
+        ctx.beginPath();
+        ctx.moveTo(startPoint.x * width, startPoint.y * height);
+        ctx.lineTo(endPoint.x * width, endPoint.y * height);
+        ctx.stroke();
+      }
+    });
+    
+    // Draw keypoints
+    ctx.fillStyle = "#FF00FF";
+    ctx.shadowColor = "#FF00FF";
+    landmarks.forEach((landmark: any, index: number) => {
+      if (landmark.visibility > 0.5) {
+        ctx.beginPath();
+        ctx.arc(landmark.x * width, landmark.y * height, 6, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    });
+    
+    ctx.shadowBlur = 0;
+  };
 
   // Get video info from URL params or state
   const urlParams = new URLSearchParams(window.location.search);
-  const videoUrl = urlParams.get("videoUrl") || "";
+  const videoUrl = decodeURIComponent(urlParams.get("videoUrl") || "");
   const videoType = (urlParams.get("videoType") as "youtube" | "upload") || "youtube";
 
   const recordAttemptMutation = trpc.practice.recordAttempt.useMutation();
 
   useEffect(() => {
+    console.log("Video URL:", videoUrl);
+    console.log("Video Type:", videoType);
     if (!videoUrl) {
+      console.warn("No video URL found, redirecting to home");
       setLocation("/");
     }
-  }, [videoUrl, setLocation]);
+  }, [videoUrl, videoType, setLocation]);
 
   const handleStartPractice = async () => {
-    setIsPracticing(true);
-    setIsDetecting(true);
-    // await startDetection(); // Uncomment when MediaPipe is ready
-    toast.success("Practice started! Follow the reference video.");
+    try {
+      // Request camera access
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 1280, height: 720, facingMode: "user" },
+        audio: false,
+      });
+      
+      setCameraStream(stream);
+      
+      // Attach stream to video element
+      if (userVideoRef.current) {
+        userVideoRef.current.srcObject = stream;
+        await userVideoRef.current.play();
+      }
+      
+      setIsPracticing(true);
+      setIsDetecting(true);
+      
+      // Start pose detection loop
+      if (poseDetector && userVideoRef.current) {
+        const detectPose = async () => {
+          if (!isPracticing || !userVideoRef.current || !poseDetector) return;
+          
+          await poseDetector.send({ image: userVideoRef.current });
+          animationFrameRef.current = requestAnimationFrame(detectPose);
+        };
+        
+        detectPose();
+      }
+      
+      toast.success("Practice started! Follow the reference video.");
+    } catch (err: any) {
+      console.error("Camera access error:", err);
+      toast.error("Failed to access camera: " + err.message);
+    }
   };
 
   const handleStopPractice = async () => {
-    // stopDetection(); // Uncomment when MediaPipe is ready
+    // Stop camera stream
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(track => track.stop());
+      setCameraStream(null);
+    }
+    
+    if (userVideoRef.current) {
+      userVideoRef.current.srcObject = null;
+    }
+    
+    // Stop pose detection loop
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+    }
+    
     setIsPracticing(false);
     setIsDetecting(false);
 
@@ -77,11 +226,30 @@ export default function Practice() {
   };
 
   const handleReset = () => {
+    // Stop camera if still running
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(track => track.stop());
+      setCameraStream(null);
+    }
+    
+    if (userVideoRef.current) {
+      userVideoRef.current.srcObject = null;
+    }
+    
     setScore(null);
     setIsPracticing(false);
     setIsDetecting(false);
     setShowAnalysis(false);
   };
+  
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [cameraStream]);
 
   return (
     <div className="min-h-screen bg-black text-white p-6 relative overflow-hidden">
@@ -151,7 +319,20 @@ export default function Practice() {
                 Your Practice
               </h3>
               <div className="aspect-video bg-slate-900 rounded-lg overflow-hidden border border-slate-700 relative">
-                <div className="w-full h-full bg-slate-900" />
+                <div className="relative w-full h-full">
+                  <video
+                    ref={userVideoRef}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    playsInline
+                    muted
+                    style={{ transform: "scaleX(-1)" }} // Mirror effect
+                  />
+                  <canvas
+                    ref={canvasRef}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    style={{ transform: "scaleX(-1)" }}
+                  />
+                </div>
                 {!isPracticing && (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <p className="text-slate-500">Camera will appear here when you start practicing</p>
